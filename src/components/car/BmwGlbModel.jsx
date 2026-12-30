@@ -5,16 +5,25 @@ import * as THREE from 'three';
 import { simState } from '../../state/gameStore';
 
 const WHEEL_GROUPS = [
-  { key: 'fl', isFront: true, spinNames: ['Rim', 'tire07', 'tire06', 'brake disc'], caliper: 'Brake' },
-  { key: 'fr', isFront: true, spinNames: ['Rim002', 'tire012', 'tire013', 'brake disc002'], caliper: 'Brake002' },
-  { key: 'rl', isFront: false, spinNames: ['Rim001', 'tire008', 'tire009', 'brake disc001'], caliper: 'Brake001' },
-  { key: 'rr', isFront: false, spinNames: ['Rim003', 'tire010', 'tire011', 'brake disc003'], caliper: 'Brake003' },
+  { key: 'fl', isFront: true, preSteerRad: -0.34906585, spinNames: ['Rim', 'tire07', 'tire06', 'brake disc', 'brake_disc'], caliper: 'Brake' },
+  { key: 'fr', isFront: true, preSteerRad: -0.34906585, spinNames: ['Rim002', 'tire012', 'tire013', 'brake disc002', 'brake_disc002'], caliper: 'Brake002' },
+  { key: 'rl', isFront: false, preSteerRad: 0, spinNames: ['Rim001', 'tire008', 'tire009', 'brake disc001', 'brake_disc001'], caliper: 'Brake001' },
+  { key: 'rr', isFront: false, preSteerRad: 0, spinNames: ['Rim003', 'tire010', 'tire011', 'brake disc003', 'brake_disc003'], caliper: 'Brake003' },
 ];
 
+function lookupNode(nodesByKey, name) {
+  const k1 = name.toLowerCase();
+  const k2 = name.toLowerCase().replace(/ /g, '_');
+  return nodesByKey[k1] || nodesByKey[k2] || null;
+}
+
 /**
- * Loads the real 2021 BMW M4 Competition GLB model inside a pure useMemo
- * (StrictMode-safe!) so wheel & steering wheel pivots are computed in clean
- * car-local space with zero double-mount drift.
+ * Real 2021 BMW M4 Competition GLB loader:
+ * - Normalizes orientation (-Z forward) & scale (4.79m) inside pure useMemo
+ * - Straightens the GLB's pre-turned (+20 deg) front wheels before reparenting
+ *   so all 4 wheels spin true around their axle with zero wobble/clipping
+ * - Matches GLTFLoader-sanitized node names (Steering_Wheel, brake_disc)
+ * - Applies detailed Frozen Matte Black satin PBR paint without chrome blowout
  */
 export default function BmwGlbModel({ textures }) {
   const { scene } = useGLTF('/models/bmw_m4.glb');
@@ -41,9 +50,8 @@ export default function BmwGlbModel({ textures }) {
     const rootGroup = new THREE.Group();
     const cloned = scene.clone(true);
 
-    // GLB faces +Z -> rotate 180 deg to face -Z
     cloned.position.set(0, 0, 0);
-    cloned.rotation.set(0, Math.PI, 0);
+    cloned.rotation.set(0, Math.PI, 0); // GLB faces +Z -> rotate 180 deg to face -Z
     cloned.scale.set(1, 1, 1);
     cloned.updateMatrixWorld(true);
 
@@ -59,17 +67,18 @@ export default function BmwGlbModel({ textures }) {
     const scaledCenter = new THREE.Vector3();
     scaledBox.getCenter(scaledCenter);
 
-    // Center X/Z at 0, place bottom of tires at y = 0
     cloned.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
     rootGroup.add(cloned);
     rootGroup.updateMatrixWorld(true);
 
-    const nodesByName = {};
+    const nodesByKey = {};
     const tailMats = [];
     const headMats = [];
 
     cloned.traverse((obj) => {
-      if (obj.name) nodesByName[obj.name] = obj;
+      if (obj.name) {
+        nodesByKey[obj.name.toLowerCase()] = obj;
+      }
       if (!obj.isMesh) return;
 
       obj.castShadow = true;
@@ -79,23 +88,23 @@ export default function BmwGlbModel({ textures }) {
       if (!mat) return;
       const matName = mat.name || '';
 
-      // Body Paint -> Frozen Matte Black with HDRI satin sheen
+      // Body Paint -> Rich Frozen Matte Black with subtle satin clearcoat (no glare blowout)
       if (matName.includes('692')) {
         obj.material = new THREE.MeshPhysicalMaterial({
-          color: '#14171d',
-          metalness: 0.68,
-          roughness: 0.36,
-          clearcoat: 0.38,
-          clearcoatRoughness: 0.28,
+          color: '#191c22',
+          metalness: 0.42,
+          roughness: 0.48,
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.42,
         });
       }
-      // Glass -> Crisp clear cockpit glass
+      // Glass -> Crisp subtle tinted glass
       else if (matName.includes('699') || matName.includes('775')) {
         obj.material = new THREE.MeshPhysicalMaterial({
           color: '#9fc5e8',
           transparent: true,
           opacity: 0.14,
-          roughness: 0.05,
+          roughness: 0.08,
           metalness: 0.1,
         });
       }
@@ -104,7 +113,7 @@ export default function BmwGlbModel({ textures }) {
         const m = mat.clone();
         m.color = new THREE.Color('#ff1525');
         m.emissive = new THREE.Color('#ff0a1c');
-        m.emissiveIntensity = 1.8;
+        m.emissiveIntensity = 1.4;
         obj.material = m;
         tailMats.push(m);
       }
@@ -118,25 +127,34 @@ export default function BmwGlbModel({ textures }) {
         const m = mat.clone();
         m.color = new THREE.Color('#e8f7ff');
         m.emissive = new THREE.Color('#bceeff');
-        m.emissiveIntensity = 3.2;
+        m.emissiveIntensity = 2.0;
         obj.material = m;
         headMats.push(m);
       }
     });
 
-    // Reparent all 4 wheels cleanly in unmounted local space
+    // Reparent all 4 wheels onto centered pivots (straightening pre-turned front wheels!)
     const wheelPivots = [];
     WHEEL_GROUPS.forEach((wg) => {
-      const spinNodes = wg.spinNames.map((n) => nodesByName[n]).filter(Boolean);
+      const spinNodes = wg.spinNames.map((n) => lookupNode(nodesByKey, n)).filter(Boolean);
       if (spinNodes.length === 0) return;
 
+      // Compute center primarily from Rim + main tire so wheel center is exact
+      const rimNode = lookupNode(nodesByKey, wg.spinNames[0]);
       const wheelBox = new THREE.Box3();
-      spinNodes.forEach((node) => wheelBox.expandByObject(node));
+      if (rimNode) {
+        wheelBox.expandByObject(rimNode);
+      } else {
+        spinNodes.forEach((node) => wheelBox.expandByObject(node));
+      }
       const wheelCenter = new THREE.Vector3();
       wheelBox.getCenter(wheelCenter);
 
       const steerPivot = new THREE.Group();
       steerPivot.position.copy(wheelCenter);
+      // Pre-rotate steerPivot by the GLB's pre-steered angle before attach()
+      // so returning steerPivot.rotation.y to 0 aligns the wheels straight ahead!
+      steerPivot.rotation.y = wg.preSteerRad;
       rootGroup.add(steerPivot);
       steerPivot.updateMatrixWorld(true);
 
@@ -146,28 +164,39 @@ export default function BmwGlbModel({ textures }) {
 
       spinNodes.forEach((node) => spinPivot.attach(node));
 
-      const caliperNode = nodesByName[wg.caliper];
+      const caliperNode = lookupNode(nodesByKey, wg.caliper);
       if (caliperNode && wg.isFront) {
         steerPivot.attach(caliperNode);
       }
 
+      // Straighten immediately to 0
+      steerPivot.rotation.y = 0;
+
       wheelPivots.push({ steerPivot, spinPivot, isFront: wg.isFront });
     });
 
-    // Reparent Steering Wheel cleanly onto a tilted column pivot
+    // Reparent Steering Wheel (matches both 'Steering Wheel' and GLTFLoader 'Steering_Wheel')
     let steeringPivot = null;
     let cockpitEye = { x: -0.38, y: 1.13, z: 0.14 };
     let clusterPos = [-0.38, 0.94, -0.58];
 
-    const swNode = nodesByName['Steering Wheel'];
+    const swNode = lookupNode(nodesByKey, 'Steering Wheel');
     if (swNode) {
-      const swBox = new THREE.Box3().setFromObject(swNode);
+      // Find the BMW center emblem mesh on the steering wheel for exact hub pivot!
+      let hubTarget = swNode;
+      swNode.traverse((child) => {
+        if (child.isMesh && child.name.includes('1063')) {
+          hubTarget = child;
+        }
+      });
+
+      const hubBox = new THREE.Box3().setFromObject(hubTarget);
       const swCenter = new THREE.Vector3();
-      swBox.getCenter(swCenter);
+      hubBox.getCenter(swCenter);
 
       const swTiltGroup = new THREE.Group();
       swTiltGroup.position.copy(swCenter);
-      swTiltGroup.rotation.x = -0.35;
+      swTiltGroup.rotation.x = -0.18; // Matches BMW steering column inclination (~10 deg)
       rootGroup.add(swTiltGroup);
       swTiltGroup.updateMatrixWorld(true);
 
@@ -179,10 +208,10 @@ export default function BmwGlbModel({ textures }) {
       steeringPivot = swSpinPivot;
       cockpitEye = {
         x: swCenter.x,
-        y: swCenter.y + 0.24,
-        z: swCenter.z + 0.44,
+        y: swCenter.y + 0.19,
+        z: swCenter.z + 0.42,
       };
-      clusterPos = [swCenter.x, swCenter.y + 0.045, swCenter.z - 0.19];
+      clusterPos = [swCenter.x, swCenter.y + 0.055, swCenter.z - 0.19];
     }
 
     simState.cockpitEye = cockpitEye;
@@ -198,7 +227,7 @@ export default function BmwGlbModel({ textures }) {
   }, [scene]);
 
   useFrame(() => {
-    // 1. Spin all 4 wheels & steer front 2 wheels
+    // 1. Spin all 4 wheels & steer front 2 wheels cleanly from 0°
     built.wheelPivots.forEach(({ steerPivot, spinPivot, isFront }) => {
       spinPivot.rotation.x = -simState.wheelSpin;
       if (isFront) {
@@ -206,36 +235,36 @@ export default function BmwGlbModel({ textures }) {
       }
     });
 
-    // 2. Rotate real GLB Steering Wheel
+    // 2. Rotate real GLB Steering Wheel cleanly around its emblem hub
     if (built.steeringPivot) {
-      built.steeringPivot.rotation.z = simState.steerAngle * 2.2;
+      built.steeringPivot.rotation.z = simState.steerAngle * 2.6;
     }
 
-    // 3. Headlights
+    // 3. Headlights (balanced intensity so asphalt isn't blown out)
     const hlOn = simState.headlights;
     const p = simState.timeProgress;
     const daylight = Math.max(0, -Math.cos(p * Math.PI * 2) * 0.5 + 0.5);
-    const nightBoost = 1.0 - daylight * 0.55;
+    const nightBoost = 1.0 - daylight * 0.72;
 
-    if (leftHeadlightRef.current) leftHeadlightRef.current.intensity = hlOn ? 120 * nightBoost : 0;
-    if (rightHeadlightRef.current) rightHeadlightRef.current.intensity = hlOn ? 120 * nightBoost : 0;
+    if (leftHeadlightRef.current) leftHeadlightRef.current.intensity = hlOn ? 42 * nightBoost : 0;
+    if (rightHeadlightRef.current) rightHeadlightRef.current.intensity = hlOn ? 42 * nightBoost : 0;
     built.headMats.forEach((m) => {
-      m.emissiveIntensity = hlOn ? 3.5 : 0.4;
+      m.emissiveIntensity = hlOn ? 1.85 : 0.3;
     });
 
     // 4. Brake lights
     const braking = simState.brake > 0 || simState.driftIntensity > 0.2;
     built.tailMats.forEach((m) => {
-      m.emissiveIntensity = braking ? 5.0 : 1.8;
+      m.emissiveIntensity = braking ? 3.2 : 1.25;
     });
 
     // 5. Live Digital Cluster Canvas
     const ctx = clusterCanvas.getContext('2d');
     ctx.clearRect(0, 0, 512, 200);
-    ctx.fillStyle = 'rgba(4, 7, 15, 0.92)';
+    ctx.fillStyle = 'rgba(4, 7, 15, 0.94)';
     ctx.fillRect(0, 0, 512, 200);
 
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.6)';
     ctx.lineWidth = 3;
     ctx.strokeRect(4, 4, 504, 192);
 
@@ -294,11 +323,11 @@ export default function BmwGlbModel({ textures }) {
         target={leftTarget}
         map={textures.projectorMap}
         angle={0.54}
-        penumbra={0.5}
-        distance={80}
-        decay={1.3}
+        penumbra={0.55}
+        distance={72}
+        decay={1.4}
         color="#e8f6ff"
-        intensity={120}
+        intensity={42}
       />
       <spotLight
         ref={rightHeadlightRef}
@@ -306,11 +335,11 @@ export default function BmwGlbModel({ textures }) {
         target={rightTarget}
         map={textures.projectorMap}
         angle={0.54}
-        penumbra={0.5}
-        distance={80}
-        decay={1.3}
+        penumbra={0.55}
+        distance={72}
+        decay={1.4}
         color="#e8f6ff"
-        intensity={120}
+        intensity={42}
       />
     </group>
   );

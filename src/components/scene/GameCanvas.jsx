@@ -30,13 +30,13 @@ function SceneContent() {
 
       <EffectComposer multisampling={0}>
         <Bloom
-          intensity={0.72}
-          luminanceThreshold={0.92}
-          luminanceSmoothing={0.35}
+          intensity={0.32}
+          luminanceThreshold={1.25}
+          luminanceSmoothing={0.4}
           mipmapBlur
         />
-        <Vignette eskil={false} offset={0.18} darkness={0.44} />
-        <ChromaticAberration offset={[0.00045, 0.00045]} />
+        <Vignette eskil={false} offset={0.22} darkness={0.36} />
+        <ChromaticAberration offset={[0.00025, 0.00025]} />
       </EffectComposer>
     </>
   );

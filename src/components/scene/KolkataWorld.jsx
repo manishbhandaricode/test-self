@@ -41,8 +41,9 @@ function useNormalizedProp(url, targetHeight) {
 
 function GlbWorldProps({ poolMatRefs, textures }) {
   const lampProto = useNormalizedProp('/models/street_lamp.glb', 7.6);
-  const buildingProto = useNormalizedProp('/models/town_building.glb', 22.0);
-  const trafficLightProto = useNormalizedProp('/models/traffic_light.glb', 5.8);
+  // town_building.glb is wide/low (8.97 x 3.49 x 7.37) -> 9.0m height = ~23m x 19m footprint
+  const buildingProto = useNormalizedProp('/models/town_building.glb', 9.0);
+  const trafficLightProto = useNormalizedProp('/models/traffic_light.glb', 5.6);
 
   const lamps = useMemo(() => {
     const arr = [];
@@ -60,12 +61,13 @@ function GlbWorldProps({ poolMatRefs, textures }) {
 
   const buildings = useMemo(() => {
     const list = [];
-    for (let z = 230; z >= 60; z -= 42) {
-      list.push({ x: 30, z, rotY: -Math.PI / 2, model: buildingProto.clone(true) });
+    // Placed at x = +-26 so inner edge sits cleanly behind x = +-14 sidewalk
+    for (let z = 230; z >= 70; z -= 36) {
+      list.push({ x: 26, z, rotY: -Math.PI / 2, model: buildingProto.clone(true) });
     }
-    for (let z = -390; z >= -565; z -= 44) {
-      list.push({ x: -30, z, rotY: Math.PI / 2, model: buildingProto.clone(true) });
-      list.push({ x: 30, z, rotY: -Math.PI / 2, model: buildingProto.clone(true) });
+    for (let z = -390; z >= -565; z -= 36) {
+      list.push({ x: -26, z, rotY: Math.PI / 2, model: buildingProto.clone(true) });
+      list.push({ x: 26, z, rotY: -Math.PI / 2, model: buildingProto.clone(true) });
     }
     return list;
   }, [buildingProto]);
@@ -75,7 +77,7 @@ function GlbWorldProps({ poolMatRefs, textures }) {
 
   return (
     <group>
-      {/* Real 3D Streetlamps + Warm Sodium Road Pools */}
+      {/* Real 3D Streetlamps + Soft Warm Sodium Road Pools */}
       {lamps.map((lamp, idx) => {
         const x = lamp.side * 11.4;
         const armDir = -lamp.side;
@@ -84,18 +86,18 @@ function GlbWorldProps({ poolMatRefs, textures }) {
           <group key={idx} position={[x, 0, lamp.z]}>
             <primitive object={lampInstances[idx]} rotation={[0, rotY, 0]} />
             <mesh position={[armDir * 1.4, 7.1, 0]}>
-              <sphereGeometry args={[0.24, 10, 10]} />
-              <meshBasicMaterial color="#ffd799" toneMapped={false} />
+              <sphereGeometry args={[0.18, 10, 10]} />
+              <meshStandardMaterial color="#ffd799" emissive="#ffaa44" emissiveIntensity={1.6} />
             </mesh>
-            <mesh position={[armDir * 3.6, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[12, 14]} />
+            <mesh position={[armDir * 3.4, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[10, 12]} />
               <meshBasicMaterial
                 ref={(el) => {
                   if (el) poolMatRefs.current[idx] = el;
                 }}
                 map={textures.streetPoolMap}
                 transparent
-                opacity={0.78}
+                opacity={0.3}
                 depthWrite={false}
                 blending={THREE.AdditiveBlending}
               />
@@ -118,11 +120,11 @@ function GlbWorldProps({ poolMatRefs, textures }) {
       <primitive object={tlLeft} position={[-11.2, 0, 82]} rotation={[0, Math.PI / 2, 0]} />
       <primitive object={tlRight} position={[11.2, 0, 82]} rotation={[0, -Math.PI / 2, 0]} />
 
-      {/* Warm Night PointLights along Howrah Approach & Bridge Entrance so road & car shine */}
-      <pointLight position={[0, 7.2, 118]} color="#ffbe6b" intensity={45} distance={48} decay={1.5} />
-      <pointLight position={[0, 7.2, 75]} color="#ffbe6b" intensity={45} distance={48} decay={1.5} />
-      <pointLight position={[0, 8.5, 20]} color="#ffaa44" intensity={55} distance={55} decay={1.5} />
-      <pointLight position={[0, 12, -40]} color="#ffd188" intensity={65} distance={70} decay={1.4} />
+      {/* Balanced Night PointLights along Howrah Approach & Bridge Entrance */}
+      <pointLight position={[0, 7.5, 118]} color="#ffbe6b" intensity={16} distance={42} decay={1.6} />
+      <pointLight position={[0, 7.5, 75]} color="#ffbe6b" intensity={16} distance={42} decay={1.6} />
+      <pointLight position={[0, 8.5, 20]} color="#ffaa44" intensity={18} distance={48} decay={1.6} />
+      <pointLight position={[0, 12, -40]} color="#ffd188" intensity={22} distance={60} decay={1.5} />
     </group>
   );
 }
@@ -186,32 +188,45 @@ export default function KolkataWorld({ textures }) {
     const lampPower = Math.max(0, 1 - daylight * 1.35);
     poolMatRefs.current.forEach((mat) => {
       if (mat) {
-        mat.opacity = 0.1 + lampPower * 0.72;
+        mat.opacity = 0.03 + lampPower * 0.28;
       }
     });
   });
 
+  // Crosswalk zebra bars at Howrah Station intersection (z = 82)
+  const crosswalkBars = [-8.4, -6.3, -4.2, -2.1, 2.1, 4.2, 6.3, 8.4];
+
   return (
     <group>
-      {/* Main Wet PBR Reflective Asphalt Roadway */}
+      {/* Main Wet PBR Asphalt Roadway (balanced realistic damp tarmac reflections) */}
       <mesh position={[0, 0, -170]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[22, 860]} />
         <MeshReflectorMaterial
-          blur={[260, 90]}
+          blur={[450, 140]}
           resolution={512}
-          mixBlur={0.85}
-          mixStrength={26}
-          roughness={0.42}
-          depthScale={0.8}
+          mixBlur={0.92}
+          mixStrength={5.5}
+          roughness={0.74}
+          depthScale={0.6}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#181c24"
-          metalness={0.55}
+          color="#1e222b"
+          metalness={0.18}
           map={textures.roadMap}
           roughnessMap={textures.roadRoughnessMap}
-          mirror={0.45}
+          mirror={0.14}
         />
       </mesh>
+
+      {/* Pedestrian Crosswalk Zebra Stripes at Traffic Light (z = 82) */}
+      <group position={[0, 0.015, 82]}>
+        {crosswalkBars.map((bx) => (
+          <mesh key={bx} position={[bx, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[1.05, 3.6]} />
+            <meshStandardMaterial color="#d8dfe8" roughness={0.78} />
+          </mesh>
+        ))}
+      </group>
 
       {/* Overhead Kolkata Bridge Approach Gantry */}
       <group position={[0, 0, 68]}>

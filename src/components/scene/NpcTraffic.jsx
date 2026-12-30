@@ -33,16 +33,15 @@ function AmbassadorTaxi({ baseScene, initialZ, laneX, dir, speed }) {
   return (
     <group ref={groupRef} position={[laneX, 0, initialZ]} rotation={[0, rotY, 0]}>
       <primitive object={instanceScene} />
-      {/* Glowing Headlights & Taillights */}
-      {[-0.62, 0.62].map((hx) => (
-        <mesh key={`hl-${hx}`} position={[hx, 0.68, -2.05]}>
-          <sphereGeometry args={[0.1, 10, 10]} />
+      {[-0.6, 0.6].map((hx) => (
+        <mesh key={`hl-${hx}`} position={[hx, 0.72, -2.05]}>
+          <sphereGeometry args={[0.09, 10, 10]} />
           <meshBasicMaterial color="#fff3cc" toneMapped={false} />
         </mesh>
       ))}
       {[-0.65, 0.65].map((tx) => (
-        <mesh key={`tl-${tx}`} position={[tx, 0.68, 2.05]}>
-          <boxGeometry args={[0.2, 0.1, 0.05]} />
+        <mesh key={`tl-${tx}`} position={[tx, 0.72, 2.05]}>
+          <boxGeometry args={[0.18, 0.09, 0.05]} />
           <meshBasicMaterial color="#ff2020" toneMapped={false} />
         </mesh>
       ))}
@@ -59,19 +58,30 @@ function NormalizedTaxis() {
     cloned.position.set(0, 0, 0);
     cloned.rotation.set(0, 0, 0);
     cloned.scale.set(1, 1, 1);
+
+    // Remove Sketchfab studio floor plane & marker cubes before measuring!
+    const toRemove = [];
+    cloned.traverse((obj) => {
+      const n = (obj.name || '').toLowerCase();
+      if (n.includes('pplane') || n.includes('pcube')) {
+        toRemove.push(obj);
+      } else if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    toRemove.forEach((obj) => {
+      if (obj.parent) obj.parent.remove(obj);
+    });
+
+    // In GLB space, headlights are at -X and rear is at +X;
+    // Rotate -90 deg around Y so -X points forward (-Z) and +X points rear (+Z)
+    cloned.rotation.y = -Math.PI / 2;
     cloned.updateMatrixWorld(true);
 
     const box = new THREE.Box3().setFromObject(cloned);
     const size = new THREE.Vector3();
     box.getSize(size);
-
-    // Orient longest horizontal axis along Z (4.3m Kolkata Ambassador length)
-    if (size.x > size.z) {
-      cloned.rotation.y = Math.PI / 2;
-      cloned.updateMatrixWorld(true);
-      box.setFromObject(cloned);
-      box.getSize(size);
-    }
 
     const scale = 4.3 / Math.max(0.001, size.z);
     cloned.scale.setScalar(scale);
@@ -81,13 +91,6 @@ function NormalizedTaxis() {
     const sCenter = new THREE.Vector3();
     sBox.getCenter(sCenter);
     cloned.position.set(-sCenter.x, -sBox.min.y, -sCenter.z);
-
-    cloned.traverse((obj) => {
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-      }
-    });
 
     root.add(cloned);
     return root;
@@ -119,7 +122,7 @@ function NormalizedTaxis() {
 }
 
 /**
- * Real 3D Hindustan Motors Ambassador Yellow Taxis cruising along Kolkata lanes.
+ * Real 3D Hindustan Motors Ambassador Yellow Taxis grounded flush at y=0.
  */
 export default function NpcTraffic() {
   return (

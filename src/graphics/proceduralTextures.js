@@ -25,57 +25,75 @@ function makeTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
  * crisp and Blender-like under dynamic headlights and streetlamps.
  */
 export function createProceduralTextures() {
-  // 1. Wet Asphalt Road (Diffuse + Roughness + Bump)
-  const roadDiffCanvas = createCanvas(512, 512);
+  // 1. High-Detail Kolkata Asphalt Road (1024x1024 Diffuse + Roughness)
+  const roadDiffCanvas = createCanvas(1024, 1024);
   const rdCtx = roadDiffCanvas.getContext('2d');
-  rdCtx.fillStyle = '#15181e';
-  rdCtx.fillRect(0, 0, 512, 512);
+  rdCtx.fillStyle = '#1d2128';
+  rdCtx.fillRect(0, 0, 1024, 1024);
 
-  const roadRoughCanvas = createCanvas(512, 512);
+  const roadRoughCanvas = createCanvas(1024, 1024);
   const rrCtx = roadRoughCanvas.getContext('2d');
-  rrCtx.fillStyle = '#686868';
-  rrCtx.fillRect(0, 0, 512, 512);
+  rrCtx.fillStyle = '#a8a8a8';
+  rrCtx.fillRect(0, 0, 1024, 1024);
 
-  // Aggregate stone speckle + subtle wet puddles
-  for (let i = 0; i < 14000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 16 + Math.floor(Math.random() * 24);
+  // Fine asphalt stone aggregate grain
+  for (let i = 0; i < 42000; i++) {
+    const x = Math.random() * 1024;
+    const y = Math.random() * 1024;
+    const v = 22 + Math.floor(Math.random() * 28);
     rdCtx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    rdCtx.fillRect(x, y, 1.5, 1.5);
+    rdCtx.fillRect(x, y, 2, 2);
 
-    const rv = 75 + Math.floor(Math.random() * 90);
+    const rv = 135 + Math.floor(Math.random() * 75);
     rrCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
-    rrCtx.fillRect(x, y, 2, 2);
+    rrCtx.fillRect(x, y, 2.5, 2.5);
   }
 
-  // Glossy damp tire-track puddles for Cyberpunk night reflections
-  for (let i = 0; i < 16; i++) {
-    const px = Math.random() * 512;
-    const py = Math.random() * 512;
-    const rad = 32 + Math.random() * 58;
-    const grad = rrCtx.createRadialGradient(px, py, 2, px, py, rad);
-    grad.addColorStop(0, 'rgba(18,18,18,0.85)');
-    grad.addColorStop(1, 'rgba(104,104,104,0)');
-    rrCtx.fillStyle = grad;
-    rrCtx.beginPath();
-    rrCtx.arc(px, py, rad, 0, Math.PI * 2);
-    rrCtx.fill();
+  // Subtle tire-wear tracks in the 4 driving lanes (realistic tarmac sheen variation)
+  [160, 360, 664, 864].forEach((tx) => {
+    const wGrad = rdCtx.createLinearGradient(tx - 45, 0, tx + 45, 0);
+    wGrad.addColorStop(0, 'rgba(14,16,20,0)');
+    wGrad.addColorStop(0.5, 'rgba(14,16,20,0.28)');
+    wGrad.addColorStop(1, 'rgba(14,16,20,0)');
+    rdCtx.fillStyle = wGrad;
+    rdCtx.fillRect(tx - 45, 0, 90, 1024);
+
+    const rGrad = rrCtx.createLinearGradient(tx - 45, 0, tx + 45, 0);
+    rGrad.addColorStop(0, 'rgba(168,168,168,0)');
+    rGrad.addColorStop(0.5, 'rgba(115,115,115,0.45)');
+    rGrad.addColorStop(1, 'rgba(168,168,168,0)');
+    rrCtx.fillStyle = rGrad;
+    rrCtx.fillRect(tx - 45, 0, 90, 1024);
+  });
+
+  // Subtle asphalt tar crack lines for weathered street realism
+  rdCtx.strokeStyle = 'rgba(10, 12, 16, 0.55)';
+  rdCtx.lineWidth = 2;
+  for (let i = 0; i < 18; i++) {
+    let cx = Math.random() * 1024;
+    let cy = Math.random() * 1024;
+    rdCtx.beginPath();
+    rdCtx.moveTo(cx, cy);
+    for (let s = 0; s < 5; s++) {
+      cx += (Math.random() - 0.5) * 45;
+      cy += Math.random() * 40;
+      rdCtx.lineTo(cx, cy);
+    }
+    rdCtx.stroke();
   }
 
-  // Solid edge lines + dashed center lane dividers
-  rdCtx.fillStyle = '#d4a72c'; // Kolkata amber median double line
-  rdCtx.fillRect(250, 0, 4, 512);
-  rdCtx.fillRect(258, 0, 4, 512);
+  // Crisp double-amber median + solid edge lines + dashed lane lines
+  rdCtx.fillStyle = '#d4a72c';
+  rdCtx.fillRect(502, 0, 7, 1024);
+  rdCtx.fillRect(516, 0, 7, 1024);
 
-  rdCtx.fillStyle = '#dfe5ee';
-  rdCtx.fillRect(18, 0, 6, 512);
-  rdCtx.fillRect(488, 0, 6, 512);
+  rdCtx.fillStyle = '#dde4ee';
+  rdCtx.fillRect(32, 0, 10, 1024);
+  rdCtx.fillRect(982, 0, 10, 1024);
 
-  // Dashed lane lines
-  for (let y = 16; y < 512; y += 64) {
-    rdCtx.fillRect(134, y, 4, 34);
-    rdCtx.fillRect(374, y, 4, 34);
+  for (let y = 24; y < 1024; y += 128) {
+    rdCtx.fillRect(264, y, 7, 68);
+    rdCtx.fillRect(752, y, 7, 68);
   }
 
   // 2. Carbon Fiber 2x2 Twill (Roof, Mirrors, Dash Trim)
@@ -149,12 +167,12 @@ export function createProceduralTextures() {
   projectorMap.colorSpace = THREE.SRGBColorSpace;
   projectorMap.needsUpdate = true;
 
-  // 6. Warm Sodium Streetlight Ground Pool Decal
+  // 6. Warm Sodium Streetlight Ground Pool Decal (soft realistic falloff, no glare)
   const poolCanvas = createCanvas(256, 256);
   const plCtx = poolCanvas.getContext('2d');
   const plGrad = plCtx.createRadialGradient(128, 128, 4, 128, 128, 124);
-  plGrad.addColorStop(0, 'rgba(255, 195, 110, 0.52)');
-  plGrad.addColorStop(0.45, 'rgba(255, 155, 65, 0.22)');
+  plGrad.addColorStop(0, 'rgba(255, 190, 105, 0.28)');
+  plGrad.addColorStop(0.5, 'rgba(255, 150, 65, 0.11)');
   plGrad.addColorStop(1, 'rgba(255, 130, 40, 0)');
   plCtx.fillStyle = plGrad;
   plCtx.fillRect(0, 0, 256, 256);

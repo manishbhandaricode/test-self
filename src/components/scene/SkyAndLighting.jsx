@@ -95,6 +95,9 @@ export default function SkyAndLighting() {
     if (starsGroupRef.current) {
       starsGroupRef.current.visible = daylight < 0.45;
     }
+
+    // Balance HDRI reflection strength between Day and Night
+    scene.environmentIntensity = 0.78 - daylight * 0.36;
   });
 
   return (

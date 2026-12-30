@@ -64,16 +64,16 @@ export default function CameraRig() {
       camera.fov += (targetFov - camera.fov) * 0.08;
       camera.updateProjectionMatrix();
     } else {
-      // Cinematic sweeping angles (low fender -> high bridge -> front-quarter)
-      cineTime.current += clampedDt * 0.35;
+      // Cinematic sweeping angles (safe radius outside 4.79m car body, no wheel clipping)
+      cineTime.current += clampedDt * 0.32;
       const angle = cineTime.current;
-      const radius = 5.4 + Math.sin(angle * 0.7) * 1.4;
+      const radius = 6.4 + Math.sin(angle * 0.7) * 1.1;
       const camLx = Math.sin(angle) * radius;
       const camLz = Math.cos(angle) * radius;
-      const camLy = 1.35 + Math.sin(angle * 1.3) * 0.75;
+      const camLy = 1.65 + Math.sin(angle * 1.3) * 0.55;
 
-      toWorld(camLx, Math.max(0.65, camLy), camLz, targetPos.current);
-      toWorld(0, 0.85, -0.5, targetLook.current);
+      toWorld(camLx, Math.max(1.05, camLy), camLz, targetPos.current);
+      toWorld(0, 0.88, -0.4, targetLook.current);
 
       const lerpAlpha = 1 - Math.exp(-4.5 * clampedDt);
       smoothPos.current.lerp(targetPos.current, lerpAlpha);
