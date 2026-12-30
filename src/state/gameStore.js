@@ -5,10 +5,10 @@ import { useSyncExternalStore } from 'react';
  * paired with lightweight React subscriptions for the HUD.
  */
 export const simState = {
-  // World transform (car starts near Howrah Station facing -Z toward Howrah Bridge)
+  // World transform (car starts near Howrah Station facing -Z with clear view of Howrah Bridge)
   x: 3.4,
   y: 0,
-  z: 215,
+  z: 118,
   heading: 0, // radians; 0 = facing -Z
   vx: 0,
   vz: 0,
@@ -148,7 +148,7 @@ export function toggleHeadlights() {
 export function resetCarPosition() {
   simState.x = 3.4;
   simState.y = 0;
-  simState.z = 215;
+  simState.z = 118;
   simState.heading = 0;
   simState.vx = 0;
   simState.vz = 0;

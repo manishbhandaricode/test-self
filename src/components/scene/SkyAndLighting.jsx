@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Stars } from '@react-three/drei';
+import { Stars, Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { simState } from '../../state/gameStore';
 
@@ -106,9 +106,45 @@ export default function SkyAndLighting() {
 
   return (
     <>
-      <fogExp2 attach="fog" args={['#070b18', 0.0024]} />
+      <fogExp2 attach="fog" args={['#070b18', 0.0011]} />
 
-      <hemisphereLight ref={hemiLightRef} args={['#0a1228', '#090d16', 0.25]} />
+      {/* Procedural Zero-Cost Studio/Cyberpunk HDRI Environment for Blender-like PBR Reflections */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer
+          form="rect"
+          intensity={2.2}
+          color="#1e40af"
+          position={[0, 12, -20]}
+          scale={[30, 6, 1]}
+          rotation={[Math.PI / 4, 0, 0]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={2.5}
+          color="#ff8c38"
+          position={[-18, 6, -5]}
+          scale={[24, 3, 1]}
+          rotation={[0, Math.PI / 2, 0]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.8}
+          color="#00e5ff"
+          position={[18, 6, -5]}
+          scale={[24, 3, 1]}
+          rotation={[0, -Math.PI / 2, 0]}
+        />
+        <Lightformer
+          form="ring"
+          intensity={1.4}
+          color="#dbeafe"
+          position={[0, 22, 0]}
+          scale={18}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+      </Environment>
+
+      <hemisphereLight ref={hemiLightRef} args={['#0a1228', '#090d16', 0.35]} />
 
       <directionalLight
         ref={dirLightRef}

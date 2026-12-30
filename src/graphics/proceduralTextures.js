@@ -122,6 +122,47 @@ export function createProceduralTextures() {
     lCtx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
   }
 
+  // 5. BMW Projector Headlight Cutoff Cookie Texture
+  const projCanvas = createCanvas(256, 256);
+  const pCtx = projCanvas.getContext('2d');
+  pCtx.fillStyle = '#000000';
+  pCtx.fillRect(0, 0, 256, 256);
+  const pGrad = pCtx.createRadialGradient(128, 140, 10, 128, 130, 118);
+  pGrad.addColorStop(0, 'rgba(255,255,255,1.0)');
+  pGrad.addColorStop(0.55, 'rgba(215,240,255,0.75)');
+  pGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  pCtx.fillStyle = pGrad;
+  pCtx.fillRect(0, 70, 256, 186);
+  // Crisp European Z-step projector cutoff line
+  pCtx.fillStyle = '#000000';
+  pCtx.beginPath();
+  pCtx.moveTo(0, 0);
+  pCtx.lineTo(256, 0);
+  pCtx.lineTo(256, 86);
+  pCtx.lineTo(148, 86);
+  pCtx.lineTo(118, 102);
+  pCtx.lineTo(0, 102);
+  pCtx.closePath();
+  pCtx.fill();
+
+  const projectorMap = new THREE.CanvasTexture(projCanvas);
+  projectorMap.colorSpace = THREE.SRGBColorSpace;
+  projectorMap.needsUpdate = true;
+
+  // 6. Warm Sodium Streetlight Ground Pool Decal
+  const poolCanvas = createCanvas(256, 256);
+  const plCtx = poolCanvas.getContext('2d');
+  const plGrad = plCtx.createRadialGradient(128, 128, 4, 128, 128, 124);
+  plGrad.addColorStop(0, 'rgba(255, 195, 110, 0.52)');
+  plGrad.addColorStop(0.45, 'rgba(255, 155, 65, 0.22)');
+  plGrad.addColorStop(1, 'rgba(255, 130, 40, 0)');
+  plCtx.fillStyle = plGrad;
+  plCtx.fillRect(0, 0, 256, 256);
+
+  const streetPoolMap = new THREE.CanvasTexture(poolCanvas);
+  streetPoolMap.colorSpace = THREE.SRGBColorSpace;
+  streetPoolMap.needsUpdate = true;
+
   return {
     roadMap: makeTexture(roadDiffCanvas, 1, 38, true),
     roadRoughnessMap: makeTexture(roadRoughCanvas, 1, 38, false),
@@ -130,5 +171,7 @@ export function createProceduralTextures() {
     brickMap: makeTexture(brickCanvas, 4, 2, true),
     brickBump: makeTexture(brickCanvas, 4, 2, false),
     leatherMap: makeTexture(leatherCanvas, 4, 4, true),
+    projectorMap,
+    streetPoolMap,
   };
 }

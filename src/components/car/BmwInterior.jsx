@@ -4,12 +4,10 @@ import * as THREE from 'three';
 import { simState } from '../../state/gameStore';
 
 /**
- * Ultra-Detailed Working BMW M4 Competition Cockpit:
- * - Rotating M-Sport steering wheel + carbon shift paddles + M1/M2 buttons
- * - Live Digital Instrument Cluster (speed 0-180 km/h, RPM bar, gear, blinking arrows)
- * - Curved iDrive Center Screen
- * - Working Indicator Stalk + Animated Windshield Wipers + Handbrake Lever
- * - Ambient M-Tri-Color Cabin Lighting
+ * Authentic BMW M Live Cockpit Pro (iDrive 8 Curved Twin-Screen):
+ * - Opposing angular M-Sport tachometer & speedo arcs + top M shift-lights
+ * - Rotating flat-bottom M-steering wheel + 12-o'clock red stripe + paddles
+ * - Working indicator stalk, handbrake lever, and animated windshield wipers
  */
 export default function BmwInterior({ textures }) {
   const wheelRef = useRef();
@@ -18,10 +16,9 @@ export default function BmwInterior({ textures }) {
   const wiperRightRef = useRef();
   const handbrakeRef = useRef();
 
-  // Dynamic Digital Cluster CanvasTexture
   const clusterCanvas = useMemo(() => {
     const c = document.createElement('canvas');
-    c.width = 512;
+    c.width = 640;
     c.height = 256;
     return c;
   }, []);
@@ -32,51 +29,52 @@ export default function BmwInterior({ textures }) {
     return tex;
   }, [clusterCanvas]);
 
-  // Static iDrive Center Display Texture
   const idriveTexture = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 220;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#070b14';
+    ctx.fillStyle = '#050811';
     ctx.fillRect(0, 0, 512, 220);
 
-    // Cyberpunk / BMW iDrive 8 UI styling
     const grad = ctx.createLinearGradient(0, 0, 512, 220);
-    grad.addColorStop(0, '#091529');
-    grad.addColorStop(1, '#12081c');
+    grad.addColorStop(0, '#071426');
+    grad.addColorStop(1, '#18091a');
     ctx.fillStyle = grad;
-    ctx.fillRect(8, 8, 496, 204);
+    ctx.fillRect(6, 6, 500, 208);
+
+    ctx.fillStyle = '#0099ff';
+    ctx.fillRect(16, 16, 26, 6);
+    ctx.fillStyle = '#1f3d99';
+    ctx.fillRect(46, 16, 26, 6);
+    ctx.fillStyle = '#e61c34';
+    ctx.fillRect(76, 16, 26, 6);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('BMW M4 COMPETITION // LIVE COCKPIT', 114, 26);
+
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText('KOLKATA SECTOR: HOWRAH STN → RABINDRA SETU', 24, 72);
 
     ctx.strokeStyle = '#00e5ff';
     ctx.lineWidth = 3;
-    ctx.strokeRect(10, 10, 492, 200);
-
-    ctx.fillStyle = '#00e5ff';
-    ctx.font = 'bold 20px monospace';
-    ctx.fillText('BMW M4 COMPETITION // iDRIVE', 26, 46);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '18px sans-serif';
-    ctx.fillText('ROUTE: HOWRAH STN  →  HOWRAH BRIDGE', 26, 86);
-
-    // Mini route graphic
-    ctx.strokeStyle = '#ff9d42';
-    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(30, 150);
-    ctx.lineTo(240, 150);
-    ctx.lineTo(460, 130);
+    ctx.moveTo(28, 128);
+    ctx.lineTo(220, 128);
+    ctx.lineTo(360, 102);
+    ctx.lineTo(480, 102);
     ctx.stroke();
 
     ctx.fillStyle = '#ff2a55';
     ctx.beginPath();
-    ctx.arc(240, 150, 7, 0, Math.PI * 2);
+    ctx.arc(220, 128, 7, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#9aa8c7';
+    ctx.fillStyle = '#9db4d8';
     ctx.font = '15px monospace';
-    ctx.fillText('M-DRIFT ANALYZER: ARMED   |   V8 AUDIO: ACTIVE', 26, 192);
+    ctx.fillText('M-TRACTION: MDM DRIFT   |   ENGINE: V8 SPORT+', 24, 188);
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -107,12 +105,10 @@ export default function BmwInterior({ textures }) {
   );
 
   useFrame(() => {
-    // 1. Rotate M-Sport Steering Wheel smoothly with steer input
     if (wheelRef.current) {
       wheelRef.current.rotation.z = simState.steerAngle * 2.25;
     }
 
-    // 2. Pivot Indicator Stalk
     if (stalkRef.current) {
       const targetRot =
         simState.indicators === 'left'
@@ -123,108 +119,134 @@ export default function BmwInterior({ textures }) {
       stalkRef.current.rotation.z += (targetRot - stalkRef.current.rotation.z) * 0.2;
     }
 
-    // 3. Sweep Windshield Wipers
     const sweep = Math.sin(simState.wiperPhase * 0.5) * 0.95;
     if (wiperLeftRef.current) wiperLeftRef.current.rotation.z = -0.15 + sweep;
     if (wiperRightRef.current) wiperRightRef.current.rotation.z = -0.15 + sweep;
 
-    // 4. Handbrake Lever lift on Spacebar
     if (handbrakeRef.current) {
       const targetBrake = simState.isDrifting || simState.driftIntensity > 0.15 ? 0.38 : 0.05;
       handbrakeRef.current.rotation.x += (targetBrake - handbrakeRef.current.rotation.x) * 0.25;
     }
 
-    // 5. Redraw Live Digital Instrument Cluster
     const ctx = clusterCanvas.getContext('2d');
-    ctx.fillStyle = '#050811';
-    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillStyle = '#04070e';
+    ctx.fillRect(0, 0, 640, 256);
 
-    // Subtle M-Sport frame
-    ctx.strokeStyle = '#1d2d4a';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(6, 6, 500, 244);
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 8, 624, 240);
 
-    // RPM Bar (0 to 8000)
+    // Top BMW M Shift Lights
     const rpmFrac = Math.min(1, simState.rpm / 7800);
-    const barW = 440;
-    ctx.fillStyle = '#11192b';
-    ctx.fillRect(36, 26, barW, 22);
-    const rpmColor = rpmFrac > 0.85 ? '#ff2a4b' : rpmFrac > 0.65 ? '#ffaa00' : '#00e5ff';
-    ctx.fillStyle = rpmColor;
-    ctx.fillRect(36, 26, barW * rpmFrac, 22);
+    const activeShiftLeds = Math.floor(rpmFrac * 10);
+    for (let i = 0; i < 10; i++) {
+      const on = i < activeShiftLeds;
+      const col = i < 5 ? '#00e5ff' : i < 8 ? '#ffaa00' : '#ff1e3c';
+      ctx.fillStyle = on ? col : '#121a2b';
+      ctx.fillRect(140 + i * 36, 18, 28, 10);
+    }
 
-    // Speedometer Digital Readout (Capped 180 km/h)
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 88px monospace';
+    // Left BMW Angular Speedometer Bar (0 - 180 km/h)
+    const speedFrac = Math.min(1, simState.speedKmh / 180);
+    const segs = 16;
+    for (let i = 0; i < segs; i++) {
+      const frac = i / segs;
+      const active = frac <= speedFrac;
+      const y = 212 - i * 10.5;
+      const x = 36 + i * 6.5;
+      ctx.fillStyle = active ? '#00e5ff' : '#141d2e';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 42, y);
+      ctx.lineTo(x + 48, y - 7);
+      ctx.lineTo(x + 6, y - 7);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Right BMW Angular Reverse-Sweep RPM Tachometer
+    for (let i = 0; i < segs; i++) {
+      const frac = i / segs;
+      const active = frac <= rpmFrac;
+      const y = 212 - i * 10.5;
+      const x = 604 - i * 6.5;
+      const col = frac > 0.82 ? '#ff1e3c' : frac > 0.62 ? '#ffaa00' : '#e62e4d';
+      ctx.fillStyle = active ? col : '#1a1524';
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 42, y);
+      ctx.lineTo(x - 48, y - 7);
+      ctx.lineTo(x - 6, y - 7);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     ctx.textAlign = 'center';
-    ctx.fillText(String(Math.round(simState.speedKmh)).padStart(3, '0'), 256, 152);
+    ctx.fillStyle = '#ff2a4b';
+    ctx.font = 'bold 28px monospace';
+    ctx.fillText(`M${simState.gear}`, 320, 74);
 
-    ctx.fillStyle = '#7b92b8';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText('KM/H  (MAX 180)', 256, 182);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 84px monospace';
+    ctx.fillText(String(Math.round(simState.speedKmh)).padStart(3, '0'), 320, 154);
 
-    // Gear Indicator
-    ctx.fillStyle = '#ff3b5c';
-    ctx.font = 'bold 52px monospace';
-    ctx.fillText(`M${simState.gear}`, 96, 150);
+    ctx.fillStyle = '#7e97bd';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('KM/H   |   M-MODE TRACK', 320, 182);
 
-    // RPM Numeric
     ctx.fillStyle = '#00e5ff';
-    ctx.font = 'bold 24px monospace';
-    ctx.fillText(`${Math.round(simState.rpm)} RPM`, 416, 146);
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(`${Math.round(simState.rpm)} RPM`, 320, 212);
 
-    // Turn Signal Arrows
     const blink = simState.indicatorBlinkOn;
     const leftOn = blink && (simState.indicators === 'left' || simState.indicators === 'hazard');
     const rightOn = blink && (simState.indicators === 'right' || simState.indicators === 'hazard');
 
-    ctx.fillStyle = leftOn ? '#00ff88' : '#182436';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('◀', 54, 226);
+    ctx.fillStyle = leftOn ? '#00ff88' : '#162233';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('◀', 210, 72);
 
-    ctx.fillStyle = rightOn ? '#00ff88' : '#182436';
-    ctx.fillText('▶', 458, 226);
+    ctx.fillStyle = rightOn ? '#00ff88' : '#162233';
+    ctx.fillText('▶', 430, 72);
 
-    // Status icons (Headlights, Wipers, Drift/Handbrake)
-    ctx.font = 'bold 16px monospace';
-    ctx.fillStyle = simState.headlights ? '#44bbff' : '#243045';
-    ctx.fillText('LIGHTS', 155, 224);
-
-    ctx.fillStyle = simState.wipers ? '#00e5ff' : '#243045';
-    ctx.fillText('WIPERS', 256, 224);
-
-    ctx.fillStyle = simState.isDrifting ? '#ff3355' : '#243045';
-    ctx.fillText('DRIFT', 355, 224);
+    ctx.font = 'bold 14px monospace';
+    ctx.fillStyle = simState.headlights ? '#44bbff' : '#1d2738';
+    ctx.fillText('LASER', 235, 238);
+    ctx.fillStyle = simState.wipers ? '#00e5ff' : '#1d2738';
+    ctx.fillText('WIPER', 320, 238);
+    ctx.fillStyle = simState.isDrifting ? '#ff2a55' : '#1d2738';
+    ctx.fillText('DSC OFF', 405, 238);
 
     clusterTexture.needsUpdate = true;
   });
 
   return (
     <group>
-      {/* Main Leather Dashboard Cowl */}
+      {/* Sculpted Merino Leather Dashboard Cowl */}
       <mesh position={[0, 0.78, -0.58]} material={leatherMat}>
-        <boxGeometry args={[1.44, 0.26, 0.44]} />
+        <boxGeometry args={[1.44, 0.25, 0.44]} />
       </mesh>
-      {/* Carbon Fiber Dash Trim Strip */}
-      <mesh position={[0.14, 0.78, -0.35]} material={carbonMat}>
-        <boxGeometry args={[1.1, 0.09, 0.04]} />
+      <mesh position={[0.12, 0.78, -0.35]} material={carbonMat}>
+        <boxGeometry args={[1.14, 0.085, 0.04]} />
       </mesh>
 
       {/* Ambient M-Tri-Color Cyberpunk Dash Strip */}
-      <mesh position={[0.14, 0.73, -0.34]}>
-        <boxGeometry args={[1.08, 0.015, 0.02]} />
+      <mesh position={[0.12, 0.73, -0.34]}>
+        <boxGeometry args={[1.12, 0.014, 0.02]} />
         <meshBasicMaterial color="#00e5ff" toneMapped={false} />
       </mesh>
 
-      {/* Live Digital Instrument Cluster (in front of driver x=-0.38) */}
-      <mesh position={[-0.38, 0.96, -0.49]} rotation={[-0.12, 0, 0]}>
-        <planeGeometry args={[0.36, 0.17]} />
+      {/* Curved Twin-Screen BMW Live Cockpit Pro Housing */}
+      <mesh position={[-0.16, 0.965, -0.5]} rotation={[-0.1, -0.06, 0]}>
+        <boxGeometry args={[0.92, 0.195, 0.022]} />
+        <meshStandardMaterial color="#0a0c10" metalness={0.8} roughness={0.2} />
+      </mesh>
+      <mesh position={[-0.38, 0.965, -0.485]} rotation={[-0.1, 0, 0]}>
+        <planeGeometry args={[0.41, 0.175]} />
         <meshBasicMaterial map={clusterTexture} toneMapped={false} />
       </mesh>
-
-      {/* Curved iDrive Center Infotainment Display */}
-      <mesh position={[0.08, 0.97, -0.48]} rotation={[-0.1, -0.18, 0]}>
-        <planeGeometry args={[0.42, 0.18]} />
+      <mesh position={[0.09, 0.965, -0.475]} rotation={[-0.1, -0.14, 0]}>
+        <planeGeometry args={[0.41, 0.175]} />
         <meshBasicMaterial map={idriveTexture} toneMapped={false} />
       </mesh>
 
@@ -239,27 +261,22 @@ export default function BmwInterior({ textures }) {
         </mesh>
       </group>
 
-      {/* ─── M-Sport Steering Wheel (Rotates with steerAngle) ─── */}
+      {/* ─── M-Sport Steering Wheel ─── */}
       <group position={[-0.38, 0.87, -0.26]} rotation={[-0.26, 0, 0]}>
         <group ref={wheelRef}>
-          {/* Perforated Merino Leather Rim */}
           <mesh material={leatherMat}>
             <torusGeometry args={[0.165, 0.022, 14, 36]} />
           </mesh>
-          {/* 12-o'clock Red Motorsport Stripe */}
           <mesh position={[0, 0.165, 0]}>
             <boxGeometry args={[0.018, 0.048, 0.048]} />
             <meshBasicMaterial color="#ff2442" toneMapped={false} />
           </mesh>
-          {/* Horizontal Spokes */}
           <mesh material={carbonMat}>
             <boxGeometry args={[0.31, 0.042, 0.022]} />
           </mesh>
-          {/* Vertical Lower Spoke */}
           <mesh position={[0, -0.08, 0]} material={carbonMat}>
             <boxGeometry args={[0.052, 0.15, 0.022]} />
           </mesh>
-          {/* Center Airbag Hub + BMW Emblem */}
           <mesh rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.058, 0.058, 0.04, 20]} />
             <meshStandardMaterial color="#15181e" roughness={0.5} />
@@ -268,14 +285,12 @@ export default function BmwInterior({ textures }) {
             <cylinderGeometry args={[0.022, 0.022, 0.005, 16]} />
             <meshStandardMaterial color="#0066b1" metalness={0.6} roughness={0.2} />
           </mesh>
-          {/* Red M1 / M2 Thumb Buttons */}
           {[-0.085, 0.085].map((bx) => (
             <mesh key={bx} position={[bx, 0.028, 0.016]}>
               <boxGeometry args={[0.022, 0.018, 0.01]} />
               <meshBasicMaterial color="#ff2233" toneMapped={false} />
             </mesh>
           ))}
-          {/* Carbon Shift Paddles behind wheel */}
           {[-0.125, 0.125].map((px) => (
             <mesh key={`pad-${px}`} position={[px, 0.02, -0.035]} material={carbonMat}>
               <boxGeometry args={[0.038, 0.12, 0.012]} />
@@ -291,12 +306,10 @@ export default function BmwInterior({ textures }) {
       <mesh position={[0, 0.72, -0.18]} material={leatherMat}>
         <boxGeometry args={[0.06, 0.12, 0.07]} />
       </mesh>
-      {/* Red Start/Stop Button */}
       <mesh position={[-0.07, 0.68, -0.22]}>
         <cylinderGeometry args={[0.016, 0.016, 0.01, 12]} />
         <meshBasicMaterial color="#ff1e38" toneMapped={false} />
       </mesh>
-      {/* Handbrake Lever */}
       <group position={[-0.09, 0.67, -0.02]} ref={handbrakeRef}>
         <mesh position={[0, 0.02, 0.1]} rotation={[0.18, 0, 0]} material={leatherMat}>
           <boxGeometry args={[0.035, 0.035, 0.24]} />
@@ -316,7 +329,7 @@ export default function BmwInterior({ textures }) {
         </group>
       ))}
 
-      {/* Bucket Seats (Driver + Passenger) */}
+      {/* Bucket Seats */}
       {[-0.38, 0.38].map((sx) => (
         <group key={`seat-${sx}`} position={[sx, 0.54, 0.38]}>
           <mesh material={leatherMat}>
@@ -328,7 +341,7 @@ export default function BmwInterior({ textures }) {
         </group>
       ))}
 
-      {/* ─── Animated Windshield Wipers (visible through front glass) ─── */}
+      {/* Animated Windshield Wipers */}
       <group position={[-0.32, 0.91, -0.98]} rotation={[-0.95, 0, 0]} ref={wiperLeftRef}>
         <mesh position={[0.28, 0.02, 0]}>
           <boxGeometry args={[0.58, 0.018, 0.018]} />

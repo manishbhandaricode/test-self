@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useLayoutEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import { simState } from '../../state/gameStore';
 
@@ -14,6 +15,7 @@ import { simState } from '../../state/gameStore';
 export default function KolkataWorld({ textures }) {
   const grassRef = useRef();
   const lampBulbRefs = useRef([]);
+  const poolMatRefs = useRef([]);
 
   // Instanced grass along Howrah approach (z: 45..245) & Kolkata Strand Road (z: -365..-575)
   const grassCount = 1600;
@@ -118,23 +120,61 @@ export default function KolkataWorld({ textures }) {
     const lampPower = Math.max(0, 1 - daylight * 1.35);
     lampBulbRefs.current.forEach((mat) => {
       if (mat) {
-        mat.emissiveIntensity = 0.2 + lampPower * 2.4;
+        mat.emissiveIntensity = 0.2 + lampPower * 2.8;
+      }
+    });
+    poolMatRefs.current.forEach((mat) => {
+      if (mat) {
+        mat.opacity = 0.08 + lampPower * 0.72;
       }
     });
   });
 
   return (
     <group>
-      {/* Main Wet PBR Asphalt Roadway (z: +260 to -600, length 860m) */}
+      {/* Main Wet PBR Reflective Asphalt Roadway (z: +260 to -600, length 860m) */}
       <mesh position={[0, 0, -170]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[22, 860]} />
-        <meshStandardMaterial
+        <MeshReflectorMaterial
+          blur={[260, 90]}
+          resolution={512}
+          mixBlur={0.85}
+          mixStrength={26}
+          roughness={0.42}
+          depthScale={0.8}
+          minDepthThreshold={0.4}
+          maxDepthThreshold={1.4}
+          color="#161920"
+          metalness={0.55}
           map={textures.roadMap}
           roughnessMap={textures.roadRoughnessMap}
-          roughness={0.38}
-          metalness={0.18}
+          mirror={0.45}
         />
       </mesh>
+
+      {/* Overhead Kolkata Bridge Approach Gantry */}
+      <group position={[0, 0, 68]}>
+        <mesh position={[-11.6, 4.4, 0]} castShadow>
+          <cylinderGeometry args={[0.24, 0.28, 8.8, 10]} />
+          <meshStandardMaterial color="#2a303a" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[11.6, 4.4, 0]} castShadow>
+          <cylinderGeometry args={[0.24, 0.28, 8.8, 10]} />
+          <meshStandardMaterial color="#2a303a" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 8.4, 0]} castShadow>
+          <boxGeometry args={[24.2, 0.45, 0.45]} />
+          <meshStandardMaterial color="#2a303a" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 7.7, 0.28]}>
+          <boxGeometry args={[11.5, 1.85, 0.16]} />
+          <meshStandardMaterial color="#0b1f3a" roughness={0.4} />
+        </mesh>
+        <mesh position={[0, 7.7, 0.38]}>
+          <planeGeometry args={[10.8, 1.4]} />
+          <meshBasicMaterial color="#00e5ff" toneMapped={false} />
+        </mesh>
+      </group>
 
       {/* Sidewalk Curbs */}
       {[-11.6, 11.6].map((xPos) => (
@@ -206,7 +246,21 @@ export default function KolkataWorld({ textures }) {
                 }}
                 color="#ffe5b4"
                 emissive="#ffaa44"
-                emissiveIntensity={2.2}
+                emissiveIntensity={2.6}
+              />
+            </mesh>
+            {/* Warm Sodium Road Light Pool on Wet Asphalt */}
+            <mesh position={[armDir * 3.8, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[12, 14]} />
+              <meshBasicMaterial
+                ref={(el) => {
+                  if (el) poolMatRefs.current[idx] = el;
+                }}
+                map={textures.streetPoolMap}
+                transparent
+                opacity={0.75}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
               />
             </mesh>
           </group>
