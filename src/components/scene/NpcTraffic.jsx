@@ -1,34 +1,14 @@
-import React, { useRef, useMemo } from 'react';
+import React, { useRef, useMemo, Suspense } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { simState } from '../../state/gameStore';
 
-function AmbassadorTaxi({ initialZ, laneX, dir, speed }) {
+function AmbassadorTaxi({ baseScene, initialZ, laneX, dir, speed }) {
   const groupRef = useRef();
   const zRef = useRef(initialZ);
-  const wheelRefs = useRef([]);
 
-  const yellowPaint = useMemo(
-    () =>
-      new THREE.MeshPhysicalMaterial({
-        color: '#f2b705', // Iconic Kolkata Yellow Taxi mustard
-        roughness: 0.28,
-        metalness: 0.15,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.18,
-      }),
-    []
-  );
-
-  const blackTrim = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#17191d',
-        roughness: 0.55,
-        metalness: 0.4,
-      }),
-    []
-  );
+  const instanceScene = useMemo(() => baseScene.clone(true), [baseScene]);
 
   useFrame((_, dt) => {
     const clampedDt = Math.min(dt, 0.05);
@@ -37,7 +17,6 @@ function AmbassadorTaxi({ initialZ, laneX, dir, speed }) {
     if (dir < 0 && zRef.current < -540) zRef.current = 230;
     if (dir > 0 && zRef.current > 230) zRef.current = -540;
 
-    // Gentle avoidance nudge if player car gets very close
     const dx = Math.abs(simState.x - laneX);
     const dz = Math.abs(simState.z - zRef.current);
     if (dx < 2.2 && dz < 4.5) {
@@ -47,91 +26,73 @@ function AmbassadorTaxi({ initialZ, laneX, dir, speed }) {
     if (groupRef.current) {
       groupRef.current.position.set(laneX, 0, zRef.current);
     }
-
-    wheelRefs.current.forEach((w) => {
-      if (w) w.rotation.x += dir * speed * clampedDt * 2.5;
-    });
   });
 
   const rotY = dir < 0 ? 0 : Math.PI;
 
   return (
     <group ref={groupRef} position={[laneX, 0, initialZ]} rotation={[0, rotY, 0]}>
-      {/* Lower Body */}
-      <mesh position={[0, 0.62, 0]} material={yellowPaint} castShadow receiveShadow>
-        <boxGeometry args={[1.76, 0.68, 4.25]} />
-      </mesh>
-      {/* Rounded Hood */}
-      <mesh position={[0, 0.72, -1.55]} material={yellowPaint} castShadow>
-        <boxGeometry args={[1.68, 0.42, 1.15]} />
-      </mesh>
-      {/* Cabin Greenhouse */}
-      <mesh position={[0, 1.24, 0.12]} material={yellowPaint} castShadow>
-        <boxGeometry args={[1.54, 0.62, 2.05]} />
-      </mesh>
-      {/* Tinted Windows */}
-      <mesh position={[0, 1.25, 0.12]}>
-        <boxGeometry args={[1.57, 0.46, 1.88]} />
-        <meshStandardMaterial color="#0d141c" roughness={0.12} metalness={0.8} />
-      </mesh>
-      {/* Black Bumpers */}
-      <mesh position={[0, 0.34, -2.18]} material={blackTrim}>
-        <boxGeometry args={[1.82, 0.18, 0.16]} />
-      </mesh>
-      <mesh position={[0, 0.34, 2.18]} material={blackTrim}>
-        <boxGeometry args={[1.82, 0.18, 0.16]} />
-      </mesh>
-      {/* Iconic Roof "TAXI" Sign */}
-      <mesh position={[0, 1.66, -0.15]}>
-        <boxGeometry args={[0.62, 0.22, 0.26]} />
-        <meshStandardMaterial
-          color="#fff6cc"
-          emissive="#ffaa00"
-          emissiveIntensity={1.6}
-        />
-      </mesh>
-      {/* Round Headlights */}
-      {[-0.6, 0.6].map((hx) => (
-        <mesh key={hx} position={[hx, 0.68, -2.14]}>
-          <sphereGeometry args={[0.13, 12, 12]} />
-          <meshBasicMaterial color="#fff1cc" toneMapped={false} />
+      <primitive object={instanceScene} />
+      {/* Glowing Headlights & Taillights */}
+      {[-0.62, 0.62].map((hx) => (
+        <mesh key={`hl-${hx}`} position={[hx, 0.68, -2.05]}>
+          <sphereGeometry args={[0.1, 10, 10]} />
+          <meshBasicMaterial color="#fff3cc" toneMapped={false} />
         </mesh>
       ))}
-      {/* Taillights */}
-      {[-0.66, 0.66].map((tx) => (
-        <mesh key={tx} position={[tx, 0.68, 2.14]}>
-          <boxGeometry args={[0.24, 0.14, 0.06]} />
+      {[-0.65, 0.65].map((tx) => (
+        <mesh key={`tl-${tx}`} position={[tx, 0.68, 2.05]}>
+          <boxGeometry args={[0.2, 0.1, 0.05]} />
           <meshBasicMaterial color="#ff2020" toneMapped={false} />
-        </mesh>
-      ))}
-      {/* 4 Wheels */}
-      {[
-        [-0.86, 0.33, -1.32],
-        [0.86, 0.33, -1.32],
-        [-0.86, 0.33, 1.32],
-        [0.86, 0.33, 1.32],
-      ].map((pos, idx) => (
-        <mesh
-          key={idx}
-          ref={(el) => {
-            wheelRefs.current[idx] = el;
-          }}
-          position={pos}
-          rotation={[0, 0, Math.PI / 2]}
-          castShadow
-        >
-          <cylinderGeometry args={[0.33, 0.33, 0.24, 16]} />
-          <meshStandardMaterial color="#16181c" roughness={0.85} />
         </mesh>
       ))}
     </group>
   );
 }
 
-/**
- * Kolkata NPC Yellow Ambassador Taxis cruising along both directions.
- */
-export default function NpcTraffic() {
+function NormalizedTaxis() {
+  const { scene } = useGLTF('/models/ambassador_taxi.glb');
+
+  const normalizedTaxi = useMemo(() => {
+    const root = new THREE.Group();
+    const cloned = scene.clone(true);
+    cloned.position.set(0, 0, 0);
+    cloned.rotation.set(0, 0, 0);
+    cloned.scale.set(1, 1, 1);
+    cloned.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(cloned);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    // Orient longest horizontal axis along Z (4.3m Kolkata Ambassador length)
+    if (size.x > size.z) {
+      cloned.rotation.y = Math.PI / 2;
+      cloned.updateMatrixWorld(true);
+      box.setFromObject(cloned);
+      box.getSize(size);
+    }
+
+    const scale = 4.3 / Math.max(0.001, size.z);
+    cloned.scale.setScalar(scale);
+    cloned.updateMatrixWorld(true);
+
+    const sBox = new THREE.Box3().setFromObject(cloned);
+    const sCenter = new THREE.Vector3();
+    sBox.getCenter(sCenter);
+    cloned.position.set(-sCenter.x, -sBox.min.y, -sCenter.z);
+
+    cloned.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+
+    root.add(cloned);
+    return root;
+  }, [scene]);
+
   const taxis = [
     { id: 1, initialZ: 120, laneX: 7.1, dir: -1, speed: 12.5 },
     { id: 2, initialZ: -60, laneX: 7.1, dir: -1, speed: 14.0 },
@@ -146,6 +107,7 @@ export default function NpcTraffic() {
       {taxis.map((t) => (
         <AmbassadorTaxi
           key={t.id}
+          baseScene={normalizedTaxi}
           initialZ={t.initialZ}
           laneX={t.laneX}
           dir={t.dir}
@@ -155,3 +117,16 @@ export default function NpcTraffic() {
     </group>
   );
 }
+
+/**
+ * Real 3D Hindustan Motors Ambassador Yellow Taxis cruising along Kolkata lanes.
+ */
+export default function NpcTraffic() {
+  return (
+    <Suspense fallback={null}>
+      <NormalizedTaxis />
+    </Suspense>
+  );
+}
+
+useGLTF.preload('/models/ambassador_taxi.glb');

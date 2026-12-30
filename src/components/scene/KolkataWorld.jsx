@@ -1,28 +1,147 @@
-import React, { useMemo, useRef, useLayoutEffect } from 'react';
+import React, { useMemo, useRef, useLayoutEffect, Suspense } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { MeshReflectorMaterial } from '@react-three/drei';
+import { MeshReflectorMaterial, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { simState } from '../../state/gameStore';
 
+function useNormalizedProp(url, targetHeight) {
+  const { scene } = useGLTF(url);
+  return useMemo(() => {
+    const root = new THREE.Group();
+    const cloned = scene.clone(true);
+    cloned.position.set(0, 0, 0);
+    cloned.rotation.set(0, 0, 0);
+    cloned.scale.set(1, 1, 1);
+    cloned.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(cloned);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    const scale = targetHeight / Math.max(0.001, size.y);
+    cloned.scale.setScalar(scale);
+    cloned.updateMatrixWorld(true);
+
+    const sBox = new THREE.Box3().setFromObject(cloned);
+    const sCenter = new THREE.Vector3();
+    sBox.getCenter(sCenter);
+    cloned.position.set(-sCenter.x, -sBox.min.y, -sCenter.z);
+
+    cloned.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+
+    root.add(cloned);
+    return root;
+  }, [scene, targetHeight]);
+}
+
+function GlbWorldProps({ poolMatRefs, textures }) {
+  const lampProto = useNormalizedProp('/models/street_lamp.glb', 7.6);
+  const buildingProto = useNormalizedProp('/models/town_building.glb', 22.0);
+  const trafficLightProto = useNormalizedProp('/models/traffic_light.glb', 5.8);
+
+  const lamps = useMemo(() => {
+    const arr = [];
+    for (let z = 240; z >= -560; z -= 42) {
+      arr.push({ z, side: -1 });
+      arr.push({ z, side: 1 });
+    }
+    return arr;
+  }, []);
+
+  const lampInstances = useMemo(
+    () => lamps.map(() => lampProto.clone(true)),
+    [lamps, lampProto]
+  );
+
+  const buildings = useMemo(() => {
+    const list = [];
+    for (let z = 230; z >= 60; z -= 42) {
+      list.push({ x: 30, z, rotY: -Math.PI / 2, model: buildingProto.clone(true) });
+    }
+    for (let z = -390; z >= -565; z -= 44) {
+      list.push({ x: -30, z, rotY: Math.PI / 2, model: buildingProto.clone(true) });
+      list.push({ x: 30, z, rotY: -Math.PI / 2, model: buildingProto.clone(true) });
+    }
+    return list;
+  }, [buildingProto]);
+
+  const tlLeft = useMemo(() => trafficLightProto.clone(true), [trafficLightProto]);
+  const tlRight = useMemo(() => trafficLightProto.clone(true), [trafficLightProto]);
+
+  return (
+    <group>
+      {/* Real 3D Streetlamps + Warm Sodium Road Pools */}
+      {lamps.map((lamp, idx) => {
+        const x = lamp.side * 11.4;
+        const armDir = -lamp.side;
+        const rotY = lamp.side < 0 ? Math.PI / 2 : -Math.PI / 2;
+        return (
+          <group key={idx} position={[x, 0, lamp.z]}>
+            <primitive object={lampInstances[idx]} rotation={[0, rotY, 0]} />
+            <mesh position={[armDir * 1.4, 7.1, 0]}>
+              <sphereGeometry args={[0.24, 10, 10]} />
+              <meshBasicMaterial color="#ffd799" toneMapped={false} />
+            </mesh>
+            <mesh position={[armDir * 3.6, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[12, 14]} />
+              <meshBasicMaterial
+                ref={(el) => {
+                  if (el) poolMatRefs.current[idx] = el;
+                }}
+                map={textures.streetPoolMap}
+                transparent
+                opacity={0.78}
+                depthWrite={false}
+                blending={THREE.AdditiveBlending}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* Real 3D Kolkata Vintage Town Buildings */}
+      {buildings.map((b, idx) => (
+        <primitive
+          key={idx}
+          object={b.model}
+          position={[b.x, 0, b.z]}
+          rotation={[0, b.rotY, 0]}
+        />
+      ))}
+
+      {/* Real 3D Traffic Lights at Howrah Station Approach */}
+      <primitive object={tlLeft} position={[-11.2, 0, 82]} rotation={[0, Math.PI / 2, 0]} />
+      <primitive object={tlRight} position={[11.2, 0, 82]} rotation={[0, -Math.PI / 2, 0]} />
+
+      {/* Warm Night PointLights along Howrah Approach & Bridge Entrance so road & car shine */}
+      <pointLight position={[0, 7.2, 118]} color="#ffbe6b" intensity={45} distance={48} decay={1.5} />
+      <pointLight position={[0, 7.2, 75]} color="#ffbe6b" intensity={45} distance={48} decay={1.5} />
+      <pointLight position={[0, 8.5, 20]} color="#ffaa44" intensity={55} distance={55} decay={1.5} />
+      <pointLight position={[0, 12, -40]} color="#ffd188" intensity={65} distance={70} decay={1.4} />
+    </group>
+  );
+}
+
 /**
  * Long Kolkata Street Stretch:
- * - Wet PBR asphalt roadway (z = +260 to -600)
- * - Sidewalks, steel guardrails, & approach ground embankments
- * - Instanced swaying grass blades along road shoulders
- * - Streetlamps with dynamic night/dusk emissive glow
- * - Kolkata colonial + neon city blocks on Howrah & Strand Road sides
+ * - Real-time MeshReflectorMaterial wet asphalt
+ * - Real 3D street_lamp.glb, town_building.glb, traffic_light.glb
+ * - Instanced grass blades, trees, and Howrah Bridge approach gantry
  */
 export default function KolkataWorld({ textures }) {
   const grassRef = useRef();
-  const lampBulbRefs = useRef([]);
   const poolMatRefs = useRef([]);
 
-  // Instanced grass along Howrah approach (z: 45..245) & Kolkata Strand Road (z: -365..-575)
-  const grassCount = 1600;
+  const grassCount = 1400;
   const grassTransforms = useMemo(() => {
     const arr = [];
     for (let i = 0; i < grassCount; i++) {
-      const onApproach = i < 900;
+      const onApproach = i < 800;
       const z = onApproach
         ? 45 + Math.random() * 200
         : -365 - Math.random() * 210;
@@ -48,66 +167,13 @@ export default function KolkataWorld({ textures }) {
     grassRef.current.instanceMatrix.needsUpdate = true;
   }, [grassTransforms]);
 
-  // Streetlamps every 36m
-  const lamps = useMemo(() => {
-    const arr = [];
-    for (let z = 240; z >= -560; z -= 36) {
-      arr.push({ z, side: -1 });
-      arr.push({ z, side: 1 });
-    }
-    return arr;
-  }, []);
-
-  // Kolkata buildings on Strand Road (east bank, z < -375) and Howrah side (x > 22)
-  const buildings = useMemo(() => {
-    const list = [];
-    // East of Howrah approach
-    for (let z = 230; z >= 60; z -= 34) {
-      const h = 14 + ((Math.abs(z) * 7) % 18);
-      list.push({
-        x: 28,
-        z,
-        w: 18,
-        h,
-        d: 24,
-        color: z % 68 === 0 ? '#8c4b39' : '#6b655c',
-        neon: z % 68 === 0 ? '#00e5ff' : '#ff5a36',
-      });
-    }
-    // Strand Road Kolkata Skyline (z = -385 to -570)
-    for (let z = -385; z >= -570; z -= 36) {
-      const hL = 18 + ((Math.abs(z) * 5) % 24);
-      const hR = 16 + ((Math.abs(z) * 11) % 22);
-      list.push({
-        x: -28,
-        z,
-        w: 20,
-        h: hL,
-        d: 26,
-        color: '#5a534c',
-        neon: '#ffaa2b',
-      });
-      list.push({
-        x: 28,
-        z,
-        w: 20,
-        h: hR,
-        d: 26,
-        color: '#78483c',
-        neon: '#ff2e7a',
-      });
-    }
-    return list;
-  }, []);
-
-  // Roadside trees
   const trees = useMemo(() => {
     const arr = [];
-    for (let z = 235; z >= 55; z -= 28) {
+    for (let z = 235; z >= 55; z -= 30) {
       arr.push({ x: 14.5, z });
       if (z < 115 || z > 225) arr.push({ x: -14.5, z });
     }
-    for (let z = -380; z >= -565; z -= 30) {
+    for (let z = -380; z >= -565; z -= 32) {
       arr.push({ x: 14.5, z });
       arr.push({ x: -14.5, z });
     }
@@ -118,21 +184,16 @@ export default function KolkataWorld({ textures }) {
     const p = simState.timeProgress;
     const daylight = Math.max(0, -Math.cos(p * Math.PI * 2) * 0.5 + 0.5);
     const lampPower = Math.max(0, 1 - daylight * 1.35);
-    lampBulbRefs.current.forEach((mat) => {
-      if (mat) {
-        mat.emissiveIntensity = 0.2 + lampPower * 2.8;
-      }
-    });
     poolMatRefs.current.forEach((mat) => {
       if (mat) {
-        mat.opacity = 0.08 + lampPower * 0.72;
+        mat.opacity = 0.1 + lampPower * 0.72;
       }
     });
   });
 
   return (
     <group>
-      {/* Main Wet PBR Reflective Asphalt Roadway (z: +260 to -600, length 860m) */}
+      {/* Main Wet PBR Reflective Asphalt Roadway */}
       <mesh position={[0, 0, -170]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[22, 860]} />
         <MeshReflectorMaterial
@@ -144,7 +205,7 @@ export default function KolkataWorld({ textures }) {
           depthScale={0.8}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#161920"
+          color="#181c24"
           metalness={0.55}
           map={textures.roadMap}
           roughnessMap={textures.roadRoughnessMap}
@@ -176,15 +237,13 @@ export default function KolkataWorld({ textures }) {
         </mesh>
       </group>
 
-      {/* Sidewalk Curbs */}
+      {/* Sidewalk Curbs & Guardrails */}
       {[-11.6, 11.6].map((xPos) => (
         <mesh key={xPos} position={[xPos, 0.14, -170]} receiveShadow>
           <boxGeometry args={[1.4, 0.28, 860]} />
           <meshStandardMaterial color="#3b4048" roughness={0.85} />
         </mesh>
       ))}
-
-      {/* Steel Guardrails */}
       {[-10.9, 10.9].map((xPos) => (
         <mesh key={`rail-${xPos}`} position={[xPos, 0.65, -170]} castShadow>
           <boxGeometry args={[0.14, 0.28, 860]} />
@@ -192,13 +251,11 @@ export default function KolkataWorld({ textures }) {
         </mesh>
       ))}
 
-      {/* Approach Land Ground (Howrah Side: z = 40 to 270) */}
+      {/* Approach & Strand Road Ground */}
       <mesh position={[0, -0.08, 155]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[320, 230]} />
         <meshStandardMaterial color="#1d281f" roughness={0.95} />
       </mesh>
-
-      {/* Strand Road Land Ground (Kolkata Side: z = -360 to -610) */}
       <mesh position={[0, -0.08, -485]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[320, 250]} />
         <meshStandardMaterial color="#1d281f" roughness={0.95} />
@@ -224,72 +281,14 @@ export default function KolkataWorld({ textures }) {
         </group>
       ))}
 
-      {/* Streetlamps */}
-      {lamps.map((lamp, idx) => {
-        const x = lamp.side * 11.4;
-        const armDir = -lamp.side;
-        return (
-          <group key={idx} position={[x, 0, lamp.z]}>
-            <mesh position={[0, 3.8, 0]} castShadow>
-              <cylinderGeometry args={[0.09, 0.14, 7.6, 8]} />
-              <meshStandardMaterial color="#272c35" metalness={0.8} roughness={0.35} />
-            </mesh>
-            <mesh position={[armDir * 1.1, 7.5, 0]} rotation={[0, 0, armDir * 0.2]}>
-              <boxGeometry args={[2.4, 0.12, 0.14]} />
-              <meshStandardMaterial color="#272c35" metalness={0.8} roughness={0.35} />
-            </mesh>
-            <mesh position={[armDir * 2.1, 7.25, 0]}>
-              <boxGeometry args={[0.65, 0.14, 0.32]} />
-              <meshStandardMaterial
-                ref={(el) => {
-                  if (el) lampBulbRefs.current[idx] = el;
-                }}
-                color="#ffe5b4"
-                emissive="#ffaa44"
-                emissiveIntensity={2.6}
-              />
-            </mesh>
-            {/* Warm Sodium Road Light Pool on Wet Asphalt */}
-            <mesh position={[armDir * 3.8, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[12, 14]} />
-              <meshBasicMaterial
-                ref={(el) => {
-                  if (el) poolMatRefs.current[idx] = el;
-                }}
-                map={textures.streetPoolMap}
-                transparent
-                opacity={0.75}
-                depthWrite={false}
-                blending={THREE.AdditiveBlending}
-              />
-            </mesh>
-          </group>
-        );
-      })}
-
-      {/* Kolkata City Buildings + Cyberpunk Neon Trim */}
-      {buildings.map((b, idx) => (
-        <group key={idx} position={[b.x, 0, b.z]}>
-          <mesh position={[0, b.h * 0.5, 0]} castShadow receiveShadow>
-            <boxGeometry args={[b.w, b.h, b.d]} />
-            <meshStandardMaterial color={b.color} roughness={0.84} />
-          </mesh>
-          {/* Glowing Window Grid Strip */}
-          <mesh position={[b.x > 0 ? -b.w * 0.505 : b.w * 0.505, b.h * 0.55, 0]}>
-            <boxGeometry args={[0.1, b.h * 0.55, b.d * 0.72]} />
-            <meshStandardMaterial
-              color="#ffd699"
-              emissive="#ff9f3f"
-              emissiveIntensity={0.65}
-            />
-          </mesh>
-          {/* Cyberpunk Neon Storefront Sign */}
-          <mesh position={[b.x > 0 ? -b.w * 0.51 : b.w * 0.51, 3.6, 0]}>
-            <boxGeometry args={[0.18, 0.7, b.d * 0.55]} />
-            <meshBasicMaterial color={b.neon} toneMapped={false} />
-          </mesh>
-        </group>
-      ))}
+      {/* Real 3D GLB Props (Streetlamps, Vintage Buildings, Traffic Lights) */}
+      <Suspense fallback={null}>
+        <GlbWorldProps poolMatRefs={poolMatRefs} textures={textures} />
+      </Suspense>
     </group>
   );
 }
+
+useGLTF.preload('/models/street_lamp.glb');
+useGLTF.preload('/models/town_building.glb');
+useGLTF.preload('/models/traffic_light.glb');

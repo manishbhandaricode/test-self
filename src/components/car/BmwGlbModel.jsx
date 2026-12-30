@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -12,18 +12,12 @@ const WHEEL_GROUPS = [
 ];
 
 /**
- * Loads the real 2021 BMW M4 Competition GLB model, normalizes scale/orientation
- * to face -Z with tires resting on y=0, reparents all 4 wheels and the steering
- * wheel onto centered pivot groups for true spinning & steering, and hooks up
- * Frozen Matte Black paint, headlights, brake lights, and live cockpit cluster.
+ * Loads the real 2021 BMW M4 Competition GLB model inside a pure useMemo
+ * (StrictMode-safe!) so wheel & steering wheel pivots are computed in clean
+ * car-local space with zero double-mount drift.
  */
 export default function BmwGlbModel({ textures }) {
   const { scene } = useGLTF('/models/bmw_m4.glb');
-  const modelRootRef = useRef();
-  const steeringPivotRef = useRef(null);
-  const wheelPivotsRef = useRef([]); // { steerPivot, spinPivot, isFront }[]
-  const taillightMatsRef = useRef([]);
-  const headlightMatsRef = useRef([]);
 
   const leftHeadlightRef = useRef();
   const rightHeadlightRef = useRef();
@@ -43,107 +37,95 @@ export default function BmwGlbModel({ textures }) {
     return tex;
   }, [clusterCanvas]);
 
-  const clusterMeshRef = useRef();
-  const clonedScene = useMemo(() => scene.clone(true), [scene]);
+  const built = useMemo(() => {
+    const rootGroup = new THREE.Group();
+    const cloned = scene.clone(true);
 
-  useLayoutEffect(() => {
-    const root = modelRootRef.current;
-    if (!root) return;
+    // GLB faces +Z -> rotate 180 deg to face -Z
+    cloned.position.set(0, 0, 0);
+    cloned.rotation.set(0, Math.PI, 0);
+    cloned.scale.set(1, 1, 1);
+    cloned.updateMatrixWorld(true);
 
-    // Clean up any previously attached dynamic pivots on hot-reload
-    wheelPivotsRef.current.forEach(({ steerPivot }) => {
-      if (steerPivot.parent) steerPivot.parent.remove(steerPivot);
-    });
-    wheelPivotsRef.current = [];
-    if (steeringPivotRef.current?.parent) {
-      steeringPivotRef.current.parent.remove(steeringPivotRef.current);
-      steeringPivotRef.current = null;
-    }
-
-    // Reset transforms before measuring
-    clonedScene.position.set(0, 0, 0);
-    clonedScene.rotation.set(0, Math.PI, 0); // GLB faces +Z -> rotate 180° to face -Z
-    clonedScene.scale.set(1, 1, 1);
-    clonedScene.updateMatrixWorld(true);
-
-    const rawBox = new THREE.Box3().setFromObject(clonedScene);
+    const rawBox = new THREE.Box3().setFromObject(cloned);
     const rawSize = new THREE.Vector3();
     rawBox.getSize(rawSize);
 
-    const targetLength = 4.79;
-    const scaleFactor = targetLength / Math.max(0.001, rawSize.z);
-    clonedScene.scale.setScalar(scaleFactor);
-    clonedScene.updateMatrixWorld(true);
+    const scaleFactor = 4.79 / Math.max(0.001, rawSize.z);
+    cloned.scale.setScalar(scaleFactor);
+    cloned.updateMatrixWorld(true);
 
-    const scaledBox = new THREE.Box3().setFromObject(clonedScene);
+    const scaledBox = new THREE.Box3().setFromObject(cloned);
     const scaledCenter = new THREE.Vector3();
     scaledBox.getCenter(scaledCenter);
 
-    // Center X/Z and place bottom of tires at y = 0
-    clonedScene.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
-    clonedScene.updateMatrixWorld(true);
-    root.updateMatrixWorld(true);
+    // Center X/Z at 0, place bottom of tires at y = 0
+    cloned.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
+    rootGroup.add(cloned);
+    rootGroup.updateMatrixWorld(true);
 
-    // Name lookup & material upgrades
     const nodesByName = {};
     const tailMats = [];
     const headMats = [];
 
-    clonedScene.traverse((obj) => {
+    cloned.traverse((obj) => {
       if (obj.name) nodesByName[obj.name] = obj;
+      if (!obj.isMesh) return;
 
-      if (obj.isMesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
 
-        const mat = obj.material;
-        if (!mat) return;
-        const matName = mat.name || '';
+      const mat = obj.material;
+      if (!mat) return;
+      const matName = mat.name || '';
 
-        if (matName.includes('692')) {
-          obj.material = new THREE.MeshPhysicalMaterial({
-            color: '#111317',
-            metalness: 0.65,
-            roughness: 0.38,
-            clearcoat: 0.34,
-            clearcoatRoughness: 0.32,
-          });
-        } else if (matName.includes('699') || matName.includes('775')) {
-          obj.material = new THREE.MeshPhysicalMaterial({
-            color: '#a8c8e8',
-            transparent: true,
-            opacity: 0.14,
-            roughness: 0.05,
-            metalness: 0.1,
-          });
-        } else if (matName.includes('739') || matName.includes('738') || matName.includes('740')) {
-          const m = mat.clone();
-          m.color = new THREE.Color('#ff1525');
-          m.emissive = new THREE.Color('#ff0a1c');
-          m.emissiveIntensity = 1.8;
-          obj.material = m;
-          tailMats.push(m);
-        } else if (
-          obj.parent?.name?.toLowerCase().includes('glsslight') ||
-          obj.parent?.name?.toLowerCase().includes('laseralum') ||
-          matName.includes('708') ||
-          matName.includes('776')
-        ) {
-          const m = mat.clone();
-          m.color = new THREE.Color('#e8f7ff');
-          m.emissive = new THREE.Color('#bceeff');
-          m.emissiveIntensity = 3.2;
-          obj.material = m;
-          headMats.push(m);
-        }
+      // Body Paint -> Frozen Matte Black with HDRI satin sheen
+      if (matName.includes('692')) {
+        obj.material = new THREE.MeshPhysicalMaterial({
+          color: '#14171d',
+          metalness: 0.68,
+          roughness: 0.36,
+          clearcoat: 0.38,
+          clearcoatRoughness: 0.28,
+        });
+      }
+      // Glass -> Crisp clear cockpit glass
+      else if (matName.includes('699') || matName.includes('775')) {
+        obj.material = new THREE.MeshPhysicalMaterial({
+          color: '#9fc5e8',
+          transparent: true,
+          opacity: 0.14,
+          roughness: 0.05,
+          metalness: 0.1,
+        });
+      }
+      // Taillights
+      else if (matName.includes('739') || matName.includes('738') || matName.includes('740')) {
+        const m = mat.clone();
+        m.color = new THREE.Color('#ff1525');
+        m.emissive = new THREE.Color('#ff0a1c');
+        m.emissiveIntensity = 1.8;
+        obj.material = m;
+        tailMats.push(m);
+      }
+      // Headlights / DRLs
+      else if (
+        obj.parent?.name?.toLowerCase().includes('glsslight') ||
+        obj.parent?.name?.toLowerCase().includes('laseralum') ||
+        matName.includes('708') ||
+        matName.includes('776')
+      ) {
+        const m = mat.clone();
+        m.color = new THREE.Color('#e8f7ff');
+        m.emissive = new THREE.Color('#bceeff');
+        m.emissiveIntensity = 3.2;
+        obj.material = m;
+        headMats.push(m);
       }
     });
 
-    taillightMatsRef.current = tailMats;
-    headlightMatsRef.current = headMats;
-
-    // Build centered pivot groups for all 4 wheels (using root.attach to preserve world transforms)
-    const builtWheels = [];
+    // Reparent all 4 wheels cleanly in unmounted local space
+    const wheelPivots = [];
     WHEEL_GROUPS.forEach((wg) => {
       const spinNodes = wg.spinNames.map((n) => nodesByName[n]).filter(Boolean);
       if (spinNodes.length === 0) return;
@@ -153,12 +135,9 @@ export default function BmwGlbModel({ textures }) {
       const wheelCenter = new THREE.Vector3();
       wheelBox.getCenter(wheelCenter);
 
-      // Convert world center to modelRootRef local space
-      root.worldToLocal(wheelCenter);
-
       const steerPivot = new THREE.Group();
       steerPivot.position.copy(wheelCenter);
-      root.add(steerPivot);
+      rootGroup.add(steerPivot);
       steerPivot.updateMatrixWorld(true);
 
       const spinPivot = new THREE.Group();
@@ -172,25 +151,24 @@ export default function BmwGlbModel({ textures }) {
         steerPivot.attach(caliperNode);
       }
 
-      builtWheels.push({ steerPivot, spinPivot, isFront: wg.isFront });
+      wheelPivots.push({ steerPivot, spinPivot, isFront: wg.isFront });
     });
-    wheelPivotsRef.current = builtWheels;
 
-    // Build centered tilted pivot for Steering Wheel
+    // Reparent Steering Wheel cleanly onto a tilted column pivot
+    let steeringPivot = null;
+    let cockpitEye = { x: -0.38, y: 1.13, z: 0.14 };
+    let clusterPos = [-0.38, 0.94, -0.58];
+
     const swNode = nodesByName['Steering Wheel'];
     if (swNode) {
       const swBox = new THREE.Box3().setFromObject(swNode);
-      const swCenterWorld = new THREE.Vector3();
-      swBox.getCenter(swCenterWorld);
+      const swCenter = new THREE.Vector3();
+      swBox.getCenter(swCenter);
 
-      const swCenterLocal = swCenterWorld.clone();
-      root.worldToLocal(swCenterLocal);
-
-      // Outer tilt group aligns Z axis with BMW steering column (~20 deg upward)
       const swTiltGroup = new THREE.Group();
-      swTiltGroup.position.copy(swCenterLocal);
+      swTiltGroup.position.copy(swCenter);
       swTiltGroup.rotation.x = -0.35;
-      root.add(swTiltGroup);
+      rootGroup.add(swTiltGroup);
       swTiltGroup.updateMatrixWorld(true);
 
       const swSpinPivot = new THREE.Group();
@@ -198,61 +176,60 @@ export default function BmwGlbModel({ textures }) {
       swSpinPivot.updateMatrixWorld(true);
       swSpinPivot.attach(swNode);
 
-      steeringPivotRef.current = swSpinPivot;
-
-      // Position Cockpit Eye & Digital Cluster relative to real steering wheel
-      simState.cockpitEye = {
-        x: swCenterLocal.x,
-        y: swCenterLocal.y + 0.25,
-        z: swCenterLocal.z + 0.45,
+      steeringPivot = swSpinPivot;
+      cockpitEye = {
+        x: swCenter.x,
+        y: swCenter.y + 0.24,
+        z: swCenter.z + 0.44,
       };
-      if (clusterMeshRef.current) {
-        clusterMeshRef.current.position.set(
-          swCenterLocal.x,
-          swCenterLocal.y + 0.045,
-          swCenterLocal.z - 0.19
-        );
-      }
+      clusterPos = [swCenter.x, swCenter.y + 0.045, swCenter.z - 0.19];
     }
-  }, [clonedScene]);
+
+    simState.cockpitEye = cockpitEye;
+
+    return {
+      rootGroup,
+      wheelPivots,
+      steeringPivot,
+      tailMats,
+      headMats,
+      clusterPos,
+    };
+  }, [scene]);
 
   useFrame(() => {
     // 1. Spin all 4 wheels & steer front 2 wheels
-    wheelPivotsRef.current.forEach(({ steerPivot, spinPivot, isFront }) => {
+    built.wheelPivots.forEach(({ steerPivot, spinPivot, isFront }) => {
       spinPivot.rotation.x = -simState.wheelSpin;
       if (isFront) {
         steerPivot.rotation.y = simState.steerAngle;
       }
     });
 
-    // 2. Rotate real GLB Steering Wheel cleanly around its hub
-    if (steeringPivotRef.current) {
-      steeringPivotRef.current.rotation.z = simState.steerAngle * 2.2;
+    // 2. Rotate real GLB Steering Wheel
+    if (built.steeringPivot) {
+      built.steeringPivot.rotation.z = simState.steerAngle * 2.2;
     }
 
-    // 3. Dynamic Headlights & Projector Cutoff
+    // 3. Headlights
     const hlOn = simState.headlights;
     const p = simState.timeProgress;
     const daylight = Math.max(0, -Math.cos(p * Math.PI * 2) * 0.5 + 0.5);
     const nightBoost = 1.0 - daylight * 0.55;
 
-    if (leftHeadlightRef.current) {
-      leftHeadlightRef.current.intensity = hlOn ? 110 * nightBoost : 0;
-    }
-    if (rightHeadlightRef.current) {
-      rightHeadlightRef.current.intensity = hlOn ? 110 * nightBoost : 0;
-    }
-    headlightMatsRef.current.forEach((m) => {
+    if (leftHeadlightRef.current) leftHeadlightRef.current.intensity = hlOn ? 120 * nightBoost : 0;
+    if (rightHeadlightRef.current) rightHeadlightRef.current.intensity = hlOn ? 120 * nightBoost : 0;
+    built.headMats.forEach((m) => {
       m.emissiveIntensity = hlOn ? 3.5 : 0.4;
     });
 
-    // 4. Dynamic Brake Lights
+    // 4. Brake lights
     const braking = simState.brake > 0 || simState.driftIntensity > 0.2;
-    taillightMatsRef.current.forEach((m) => {
+    built.tailMats.forEach((m) => {
       m.emissiveIntensity = braking ? 5.0 : 1.8;
     });
 
-    // 5. Update Live Digital Cluster Canvas
+    // 5. Live Digital Cluster Canvas
     const ctx = clusterCanvas.getContext('2d');
     ctx.clearRect(0, 0, 512, 200);
     ctx.fillStyle = 'rgba(4, 7, 15, 0.92)';
@@ -300,10 +277,10 @@ export default function BmwGlbModel({ textures }) {
   });
 
   return (
-    <group ref={modelRootRef}>
-      <primitive object={clonedScene} />
+    <group>
+      <primitive object={built.rootGroup} />
 
-      <mesh ref={clusterMeshRef} position={[-0.38, 0.94, -0.58]} rotation={[-0.1, 0, 0]}>
+      <mesh position={built.clusterPos} rotation={[-0.1, 0, 0]}>
         <planeGeometry args={[0.31, 0.12]} />
         <meshBasicMaterial map={clusterTexture} toneMapped={false} />
       </mesh>
@@ -321,7 +298,7 @@ export default function BmwGlbModel({ textures }) {
         distance={80}
         decay={1.3}
         color="#e8f6ff"
-        intensity={110}
+        intensity={120}
       />
       <spotLight
         ref={rightHeadlightRef}
@@ -333,7 +310,7 @@ export default function BmwGlbModel({ textures }) {
         distance={80}
         decay={1.3}
         color="#e8f6ff"
-        intensity={110}
+        intensity={120}
       />
     </group>
   );
