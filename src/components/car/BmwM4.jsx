@@ -1,9 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useRef, Suspense } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { simState } from '../../state/gameStore';
 import { stepCarPhysics } from '../../physics/carPhysics';
-import BmwExterior from './BmwExterior';
-import BmwInterior from './BmwInterior';
+import BmwGlbModel from './BmwGlbModel';
 
 /**
  * Composite BMW M4 Competition Vehicle Controller.
@@ -30,8 +29,9 @@ export default function BmwM4({ textures }) {
   return (
     <group ref={carRootRef} position={[simState.x, simState.y, simState.z]}>
       <group ref={chassisRef}>
-        <BmwExterior textures={textures} />
-        <BmwInterior textures={textures} />
+        <Suspense fallback={null}>
+          <BmwGlbModel textures={textures} />
+        </Suspense>
       </group>
     </group>
   );

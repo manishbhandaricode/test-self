@@ -34,13 +34,14 @@ export default function CameraRig() {
     };
 
     if (simState.cameraMode === 'interior') {
-      // Locked driver eye inside M4 Competition cockpit
-      const gShiftX = -simState.roll * 0.35;
-      const gShiftZ = simState.pitch * 0.45;
-      toWorld(-0.38 + gShiftX, 1.13, 0.21 + gShiftZ, targetPos.current);
+      // Locked driver eye inside real GLB M4 Competition cockpit
+      const eye = simState.cockpitEye || { x: -0.38, y: 1.13, z: 0.12 };
+      const gShiftX = -simState.roll * 0.3;
+      const gShiftZ = simState.pitch * 0.4;
+      toWorld(eye.x + gShiftX, eye.y, eye.z + gShiftZ, targetPos.current);
       // Look slightly into drift/steer direction
-      const lookAheadX = -0.38 - simState.steerAngle * 1.6 - simState.slipAngle * 2.2;
-      toWorld(lookAheadX, 1.02, -16.0, targetLook.current);
+      const lookAheadX = eye.x - simState.steerAngle * 1.6 - simState.slipAngle * 2.2;
+      toWorld(lookAheadX, eye.y - 0.11, -16.0, targetLook.current);
 
       camera.position.copy(targetPos.current);
       camera.lookAt(targetLook.current);
