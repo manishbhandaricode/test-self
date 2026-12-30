@@ -1,11 +1,12 @@
 {
-  "scanned_at_utc": "2026-12-30T19:02:03.088142+00:00",
+  "scanned_at_utc": "2026-12-30T19:06:18.076288+00:00",
   "project_name": "test-self",
   "project_root": "C:\\Users\\manis\\Desktop\\GitHub\\test-self",
   "has_git": true,
   "in_onedrive_path": false,
-  "total_files": 25,
+  "total_files": 27,
   "top_directories": [
+    "public",
     "src"
   ],
   "adapters_and_manifests": [
@@ -18,10 +19,11 @@
     "JavaScript"
   ],
   "top_extensions": {
-    ".jsx": 15,
+    ".jsx": 16,
     ".js": 5,
     ".json": 2,
     ".html": 1,
+    ".glb": 1,
     ".css": 1
   },
   "recommended_profile": "software-engineering"
